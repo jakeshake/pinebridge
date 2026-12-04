@@ -209,8 +209,7 @@ uses the same images. Proxmox and bring-your-own-MT5 reports are welcome.
 
 - `signal-bridge/`: the `pinebridge-bridge` image (Flask webhook, ZeroMQ, dashboard)
 - `mt5-windows/`: the `pinebridge-mt5` image, built on dockur/windows; `oem/` holds the provisioning scripts and the EA source
-- `unraid-templates/`: the Unraid templates listed in Community Applications
-- `extras/`: the optional `pinebridge-tunnel` Unraid template (`.template`, not `.xml`, so Community Applications doesn't list a second cloudflared)
+- `extras/`: the optional `pinebridge-tunnel` Unraid template (`.template`, not `.xml`, so Community Applications doesn't list a second cloudflared); the Pinebridge templates themselves are in [jakeshake/unraid-templates](https://github.com/jakeshake/unraid-templates)
 - `docs/`: setup guides
 
 ## Support the project
