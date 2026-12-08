@@ -142,14 +142,28 @@ between the two feeds as well as real execution slippage.
 
 ## Testing without TradingView
 
+### Inspect an alert without sending it to MT5
+
+Use `POST /test` without `send=1` to parse and translate an alert. The
+response includes `parsed` and `translated`, with `zmq` set to `null`;
+the translated instruction is not forwarded to the EA. The same webhook
+secret check still applies.
+
 ```bash
-curl -X POST https://your-tunnel-hostname/webhook \
+curl -X POST https://your-tunnel-hostname/test \
   -d "signal=long,symbol=EURUSD,qty=100000,entry_price=1.0850,sl_price=1.0800,tp_price=1.0950,secret=YOUR_SECRET"
 ```
 
-Or use `GET /test` on pinebridge-bridge for a self-describing summary of
-supported signals, and `POST /test` (optionally `?send=1`) to dry-run the
-parser without touching the real `/webhook` route.
+`GET /test` returns connection information and supported signal names
+without parsing or sending an alert.
+
+### Test delivery to the EA deliberately
+
+`POST /test?send=1` forwards the translated instruction through ZeroMQ,
+as does `POST /webhook`. These are **not dry runs**: the EA can act on the
+instruction and place, modify or close orders. Use a demo account and
+verify the result in MT5 before considering a live account. A successful
+ZeroMQ send does not by itself confirm a broker order or fill.
 
 ## A note on extending this
 
