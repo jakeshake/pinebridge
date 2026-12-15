@@ -131,3 +131,26 @@ def test_webhook_blocks_paused_strategy(monkeypatch):
         assert any(s["status"] == "blocked" and "paused" in (s["detail"] or "") for s in rows)
     finally:
         server.guard.update({"enabled": False, "strategy": "pz", "action": "resume"})
+
+
+def test_hide_is_display_only_and_new_alert_unhides(store):
+    g = Guard(store)
+    _trade(store, "old", -25)
+    _trade(store, "new", 25)
+    by = lambda: {s["strategy"]: s for s in g.status()["strategies"]}
+    assert not by()["old"]["hidden"]
+    time.sleep(0.01)
+    assert {s["strategy"]: s for s in g.update({"strategy": "old", "action": "hide"})["strategies"]}["old"]["hidden"]
+    # still guarded while hidden
+    g.update({"enabled": True, "strategy": "old", "action": "pause"})
+    assert not g.check({"action": "BUY", "symbol": "USDJPY", "size": 0.01, "strategy": "old"})[0]
+    # a new alert from it brings it back
+    time.sleep(0.01)
+    store.record_signal("x1", {"signal": "long", "symbol": "USDJPY", "strategy": "old"},
+                        {"action": "BUY", "symbol": "USDJPY", "size": 0.01, "strategy": "old"})
+    assert not by()["old"]["hidden"]
+    g.update({"strategy": "new", "action": "hide"})
+    g.update({"strategy": "new", "action": "unhide"})
+    assert not by()["new"]["hidden"]
+    order = [s["strategy"] for s in g.status()["strategies"]]
+    assert order.index("old") < order.index("new")     # most recent alert first

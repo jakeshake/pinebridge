@@ -14,6 +14,9 @@ First tagged release. Images: `ghcr.io/jakeshake/pinebridge-bridge:1.0.0` and `p
   entry's stop and MT5's tick value, so broker SL/TP closes count. Blocked
   entries show as **blocked** in Recent signals. See
   [docs/risk-guard.md](docs/risk-guard.md).
+- Strategies you no longer use can be hidden from the panel (*Show hidden*
+  brings them back; a new alert unhides one by itself). The list is sorted by
+  most recent alert.
 - The bridge now stores each entry's stop distance (`sl_pips`), added to an
   existing database in place on start.
 
