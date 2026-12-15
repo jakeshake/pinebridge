@@ -693,7 +693,7 @@ function renderGuard(d, force) {
   const t = el("table"), hr = el("tr");
   ["Strategy", "Status", "Trades", "Equity R", "Drawdown R", "Review R", "Pause R", "Overlap", "Ccy", "Stop×ATR", "ATR alert", "R unit", ""]
     .forEach((h, i) => hr.append(el("th", i >= 2 && i <= 6 || i >= 9 && i <= 11 ? { class: "num" } : {}, h)));
-  t.append(el("thead")).append(hr);
+  const th = el("thead"); th.append(hr); t.append(th);
   const tb = el("tbody");
   for (const s of d.strategies) {
     const tr = el("tr"), lv = s.levers;
@@ -719,10 +719,10 @@ function renderGuard(d, force) {
     const sel = el("select", { "aria-label": "overlap" });
     for (const m of d.overlap_modes) { const o = el("option", { value: m }, m); if (m === lv.overlap) o.selected = true; sel.append(o); }
     sel.onchange = mark; inputs.overlap = sel;
-    tr.append(el("td")).lastChild.append(sel);
+    const tdSel = el("td"); tdSel.append(sel); tr.append(tdSel);
     const ccy = el("input", { type: "text", class: "ccy", maxlength: "3", value: lv.overlap_ccy || "", placeholder: "any", "aria-label": "currency" });
     ccy.oninput = mark; inputs.overlap_ccy = ccy;
-    tr.append(el("td")).lastChild.append(ccy);
+    const tdCcy = el("td"); tdCcy.append(ccy); tr.append(tdCcy);
     for (const k of ["stop_atr", "atr_alert", "r_unit_money"]) { const td = el("td", { class: "num" }); td.append(numIn(k)); tr.append(td); }
     const act = el("td");
     const save = el("button", { type: "button" }, "Save");
