@@ -185,7 +185,7 @@ docker compose up -d       # add --profile tunnel for the Cloudflare Tunnel
 - [Unraid install](docs/unraid-install.md) · [Docker, Proxmox and bring-your-own-MT5](docs/docker-install.md)
 - [Cloudflare Tunnel setup](docs/cloudflare-tunnel-setup.md)
 - [TradingView alert format](docs/tradingview-alert-format.md) (what your Pine strategy should send)
-- [MT5 and EA setup, troubleshooting](docs/mt5-ea-setup.md) · [Dashboard](docs/dashboard.md) · [Architecture](docs/architecture.md)
+- [MT5 and EA setup, troubleshooting](docs/mt5-ea-setup.md) · [Dashboard](docs/dashboard.md) · [Risk guard](docs/risk-guard.md) · [Architecture](docs/architecture.md)
 
 ## Support
 

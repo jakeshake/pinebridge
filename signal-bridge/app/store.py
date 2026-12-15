@@ -71,6 +71,8 @@ MIGRATIONS = [
     ("deals", "offset_trusted", "INTEGER"),
     ("deals", "kind", "TEXT"),
     ("signals", "reason", "TEXT"),
+    # The stop distance each entry asked for: the risk guard's 1R.
+    ("signals", "sl_pips", "REAL"),
 ]
 
 # A server's UTC offset is a whole quarter hour between -12 h and +14 h.
@@ -190,8 +192,8 @@ class Store:
         symbol = str(ea_signal.get("symbol") or parsed.get("symbol") or "").upper()
         self._write(
             "INSERT OR REPLACE INTO signals(signal_id, received_at, signal, action, symbol, volume,"
-            " tv_price, tv_time, zone, status, detail, pip_size, strategy, reason)"
-            " VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+            " tv_price, tv_time, zone, status, detail, pip_size, strategy, reason, sl_pips)"
+            " VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
             (
                 signal_id, time.time(), str(parsed.get("signal", "")), ea_signal.get("action"),
                 symbol, _num(ea_signal.get("size")), tv_reference_price(parsed),
@@ -200,6 +202,7 @@ class Store:
                 status, detail, get_pip_size(symbol) if symbol else None,
                 normalize_strategy(parsed.get("strategy")),
                 normalize_strategy(parsed.get("reason")),
+                _num(ea_signal.get("sl_pips")) or None,
             ),
         )
 

@@ -102,6 +102,16 @@
   dialog h2 { margin: 0 0 6px; font-size: 16px; }
   dialog p { color: var(--text-secondary); font-size: 13px; margin: 0 0 12px; }
   dialog input { width: 100%; }
+  .guardbar { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 8px; }
+  .guardbar label { display: inline-flex; align-items: center; gap: 6px; color: var(--text-secondary); }
+  .guardbar .exp { color: var(--text-muted); font-size: 12px; }
+  #guard input[type=number] { width: 64px; font: inherit; font-size: 13px; color: var(--text-primary);
+    background: var(--surface-2); border: 1px solid var(--grid); border-radius: 6px; padding: 3px 6px; }
+  #guard input.ccy { width: 48px; text-transform: uppercase; }
+  #guard tr.dirty td { background: rgba(250, 178, 25, 0.06); }
+  .st.blocked::before { background: var(--warning); }
+  .st.gpaused::before { background: var(--critical); } .st.greview::before { background: var(--warning); }
+  .st.gok::before { background: var(--good); } .st.goff::before { background: var(--text-muted); }
   dialog .actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 14px; }
 </style>
 </head>
@@ -154,6 +164,22 @@
       <div class="tablewrap" id="byStrategy"></div>
     </section>
   </div>
+
+  <section class="card" id="guardCard">
+    <h2>Risk guard</h2>
+    <p class="hint">Checks every entry before it reaches MT5. R = net PnL ÷ the money the entry risked (stop × pip value × lots),
+    or ÷ "R unit" for entries sent without a stop. At <b>review</b> drawdown a strategy is flagged and keeps trading; at
+    <b>pause</b> its new entries are blocked until you press Resume (which also restarts its drawdown count). Exits always go through.
+    <b>Overlap</b> skips or halves an entry that adds same-direction exposure to a currency an open position already carries
+    (limit it to one currency with <b>Ccy</b>). <b>Stop×ATR</b> and <b>ATR alert</b> flag a strategy whose stops say volatility
+    has dropped below your line. 0 turns a setting off.</p>
+    <div class="guardbar">
+      <label><input type="checkbox" id="guardOn"> Guard on</label>
+      <span class="exp" id="guardExp"></span>
+      <span class="error" id="guardErr" hidden></span>
+    </div>
+    <div class="tablewrap" id="guard"></div>
+  </section>
 
   <section class="card">
     <h2>Open positions</h2>
@@ -647,9 +673,88 @@ async function refresh() {
     $("updated").classList.add("error");
   }
 }
+// ---- risk guard ------------------------------------------------------------
+async function guardPost(body) {
+  $("guardErr").hidden = true;
+  const r = await fetch("/api/guard", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  const d = await r.json();
+  if (!r.ok) { $("guardErr").textContent = d.error || "HTTP " + r.status; $("guardErr").hidden = false; return; }
+  renderGuard(d, true);
+}
+const GUARD_NUM = [["review_r", "Review R"], ["pause_r", "Pause R"], ["r_unit_money", "R unit"], ["stop_atr", "Stop×ATR"], ["atr_alert", "ATR alert"]];
+function renderGuard(d, force) {
+  const host = $("guard");
+  if (!force && host.querySelector("tr.dirty")) return;   // don't wipe edits in progress
+  $("guardOn").checked = !!d.enabled;
+  const exp = Object.entries(d.open_exposure || {}).map(([c, v]) => (v > 0 ? "long " : "short ") + c + (Math.abs(v) > 1 ? " ×" + Math.abs(v) : ""));
+  $("guardExp").textContent = "Open exposure: " + (exp.length ? exp.join(", ") : "none");
+  host.textContent = "";
+  if (!d.strategies.length) { host.append(el("div", { class: "empty" }, "No strategies yet: they appear after their first alert.")); return; }
+  const t = el("table"), hr = el("tr");
+  ["Strategy", "Status", "Trades", "Equity R", "Drawdown R", "Review R", "Pause R", "Overlap", "Ccy", "Stop×ATR", "ATR alert", "R unit", ""]
+    .forEach((h, i) => hr.append(el("th", i >= 2 && i <= 6 || i >= 9 && i <= 11 ? { class: "num" } : {}, h)));
+  const th = el("thead"); th.append(hr); t.append(th);
+  const tb = el("tbody");
+  for (const s of d.strategies) {
+    const tr = el("tr"), lv = s.levers;
+    tr.append(el("td", {}, s.strategy));
+    let cls = "gok", txt = "ok";
+    if (!d.enabled) { cls = "goff"; txt = "guard off"; }
+    else if (s.paused) { cls = "gpaused"; txt = "paused"; }
+    else if (s.review) { cls = "greview"; txt = "review"; }
+    if (s.low_vol && s.low_vol.length) txt += " · low vol " + s.low_vol.join(", ");
+    const st = el("td", { class: "detail" }); st.append(el("span", { class: "st " + cls }, txt));
+    if (s.paused_reason) st.append(el("div", {}, s.paused_reason));
+    const atr = Object.entries(s.atr_median || {}).map(([k, v]) => k + " ATR≈" + v);
+    if (atr.length) st.append(el("div", {}, atr.join(", ")));
+    if (s.no_r_trades) st.append(el("div", {}, s.no_r_trades + " trade(s) without R: send sl_price or set R unit"));
+    tr.append(st);
+    tr.append(el("td", { class: "num" }, s.trades));
+    tr.append(el("td", { class: "num " + (s.equity_r > 0 ? "gain" : s.equity_r < 0 ? "loss" : "") }, signed(s.equity_r, 2)));
+    tr.append(el("td", { class: "num" }, fmt(s.drawdown_r, 2)));
+    const inputs = {};
+    const mark = () => tr.classList.add("dirty");
+    const numIn = (k) => { const i = el("input", { type: "number", min: "0", step: "0.5", value: lv[k], "aria-label": k }); i.oninput = mark; inputs[k] = i; return i; };
+    for (const k of ["review_r", "pause_r"]) { const td = el("td", { class: "num" }); td.append(numIn(k)); tr.append(td); }
+    const sel = el("select", { "aria-label": "overlap" });
+    for (const m of d.overlap_modes) { const o = el("option", { value: m }, m); if (m === lv.overlap) o.selected = true; sel.append(o); }
+    sel.onchange = mark; inputs.overlap = sel;
+    const tdSel = el("td"); tdSel.append(sel); tr.append(tdSel);
+    const ccy = el("input", { type: "text", class: "ccy", maxlength: "3", value: lv.overlap_ccy || "", placeholder: "any", "aria-label": "currency" });
+    ccy.oninput = mark; inputs.overlap_ccy = ccy;
+    const tdCcy = el("td"); tdCcy.append(ccy); tr.append(tdCcy);
+    for (const k of ["stop_atr", "atr_alert", "r_unit_money"]) { const td = el("td", { class: "num" }); td.append(numIn(k)); tr.append(td); }
+    const act = el("td");
+    const save = el("button", { type: "button" }, "Save");
+    save.onclick = () => {
+      const set = {};
+      for (const [k, i] of Object.entries(inputs)) set[k] = i.type === "number" ? +i.value : i.value;
+      guardPost({ strategy: s.strategy, set });
+    };
+    const pr = el("button", { type: "button" }, s.paused ? "Resume" : "Pause");
+    pr.onclick = () => {
+      if (!s.paused || confirm("Resume " + s.strategy + "? Its drawdown count restarts from now.")) guardPost({ strategy: s.strategy, action: s.paused ? "resume" : "pause" });
+    };
+    act.append(save, " ", pr);
+    tr.append(act);
+    tb.append(tr);
+  }
+  t.append(tb);
+  host.append(t);
+}
+async function refreshGuard() {
+  try {
+    const r = await fetch("/api/guard", { cache: "no-store" });
+    if (r.ok) renderGuard(await r.json(), false);
+  } catch (e) { /* the main refresh reports connection problems */ }
+}
+$("guardOn").onchange = (e) => guardPost({ enabled: e.target.checked });
+
 syncUrl();
 refresh();
+refreshGuard();
 setInterval(refresh, 15000);
+setInterval(refreshGuard, 15000);
 let resizeTimer;
 window.addEventListener("resize", () => { clearTimeout(resizeTimer); resizeTimer = setTimeout(refresh, 250); });
 </script>
