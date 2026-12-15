@@ -33,6 +33,14 @@ hand.
 Blocked entries show in *Recent signals* with status **blocked** and the
 reason. The bridge answers TradingView with `"status": "blocked"`.
 
+## Old strategies
+
+Every strategy that ever sent an alert is listed, most recent first, with
+when it last sent one. *Hide* takes a strategy off the list, and *Show hidden*
+brings the hidden ones back into view. Hiding only changes the list: a
+hidden strategy keeps its settings and is still guarded. It reappears by
+itself if it sends a new alert.
+
 ## Choosing levels
 
 Set *Pause R* from your own backtest rather than a round number. Bootstrap a

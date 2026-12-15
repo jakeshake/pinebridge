@@ -176,6 +176,7 @@
     <div class="guardbar">
       <label><input type="checkbox" id="guardOn"> Guard on</label>
       <span class="exp" id="guardExp"></span>
+      <label id="guardHiddenWrap" hidden><input type="checkbox" id="guardShowHidden"> Show hidden (<span id="guardHiddenN">0</span>)</label>
       <span class="error" id="guardErr" hidden></span>
     </div>
     <div class="tablewrap" id="guard"></div>
@@ -689,10 +690,15 @@ function renderGuard(d, force) {
   const exp = Object.entries(d.open_exposure || {}).map(([c, v]) => (v > 0 ? "long " : "short ") + c + (Math.abs(v) > 1 ? " ×" + Math.abs(v) : ""));
   $("guardExp").textContent = "Open exposure: " + (exp.length ? exp.join(", ") : "none");
   host.textContent = "";
+  const hiddenN = d.strategies.filter((s) => s.hidden).length;
+  $("guardHiddenN").textContent = hiddenN;
+  $("guardHiddenWrap").hidden = hiddenN === 0;
+  const showHidden = $("guardShowHidden").checked;
+  d = { ...d, strategies: d.strategies.filter((s) => showHidden || !s.hidden) };
   if (!d.strategies.length) { host.append(el("div", { class: "empty" }, "No strategies yet: they appear after their first alert.")); return; }
   const t = el("table"), hr = el("tr");
-  ["Strategy", "Status", "Trades", "Equity R", "Drawdown R", "Review R", "Pause R", "Overlap", "Ccy", "Stop×ATR", "ATR alert", "R unit", ""]
-    .forEach((h, i) => hr.append(el("th", i >= 2 && i <= 6 || i >= 9 && i <= 11 ? { class: "num" } : {}, h)));
+  ["Strategy", "Status", "Last alert", "Trades", "Equity R", "Drawdown R", "Review R", "Pause R", "Overlap", "Ccy", "Stop×ATR", "ATR alert", "R unit", ""]
+    .forEach((h, i) => hr.append(el("th", i >= 3 && i <= 7 || i >= 10 && i <= 12 ? { class: "num" } : {}, h)));
   const th = el("thead"); th.append(hr); t.append(th);
   const tb = el("tbody");
   for (const s of d.strategies) {
@@ -709,6 +715,7 @@ function renderGuard(d, force) {
     if (atr.length) st.append(el("div", {}, atr.join(", ")));
     if (s.no_r_trades) st.append(el("div", {}, s.no_r_trades + " trade(s) without R: send sl_price or set R unit"));
     tr.append(st);
+    tr.append(el("td", {}, s.last_signal ? when(s.last_signal) : "never"));
     tr.append(el("td", { class: "num" }, s.trades));
     tr.append(el("td", { class: "num " + (s.equity_r > 0 ? "gain" : s.equity_r < 0 ? "loss" : "") }, signed(s.equity_r, 2)));
     tr.append(el("td", { class: "num" }, fmt(s.drawdown_r, 2)));
@@ -735,20 +742,24 @@ function renderGuard(d, force) {
     pr.onclick = () => {
       if (!s.paused || confirm("Resume " + s.strategy + "? Its drawdown count restarts from now.")) guardPost({ strategy: s.strategy, action: s.paused ? "resume" : "pause" });
     };
-    act.append(save, " ", pr);
+    const hide = el("button", { type: "button", title: s.hidden ? "Show this strategy in the list again" : "Hide from this list. It's still guarded, and it comes back if it sends a new alert." }, s.hidden ? "Unhide" : "Hide");
+    hide.onclick = () => guardPost({ strategy: s.strategy, action: s.hidden ? "unhide" : "hide" });
+    if (s.hidden) tr.style.opacity = "0.6";
+    act.append(save, " ", pr, " ", hide);
     tr.append(act);
     tb.append(tr);
   }
   t.append(tb);
   host.append(t);
 }
-async function refreshGuard() {
+async function refreshGuard(force) {
   try {
     const r = await fetch("/api/guard", { cache: "no-store" });
-    if (r.ok) renderGuard(await r.json(), false);
+    if (r.ok) renderGuard(await r.json(), force === true);
   } catch (e) { /* the main refresh reports connection problems */ }
 }
 $("guardOn").onchange = (e) => guardPost({ enabled: e.target.checked });
+$("guardShowHidden").onchange = () => refreshGuard(true);
 
 syncUrl();
 refresh();

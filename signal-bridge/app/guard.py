@@ -126,8 +126,14 @@ class Guard:
                     # Resume also restarts the drawdown count, otherwise the
                     # next small loss would pause it again straight away.
                     st.update(paused=False, paused_reason="", review=False, since=time.time())
+                elif action == "hide":
+                    # Display only: a hidden strategy is still guarded, and it
+                    # shows again by itself if it sends a new alert.
+                    st["hidden_at"] = time.time()
+                elif action == "unhide":
+                    st.pop("hidden_at", None)
                 elif action is not None:
-                    raise ValueError("action must be pause, resume or reset")
+                    raise ValueError("action must be pause, resume, reset, hide or unhide")
             self._save(s)
             return self.status()
 
@@ -208,8 +214,9 @@ class Guard:
     def _evaluate(self, s):
         """Apply review/pause transitions. Returns per-strategy status."""
         trades = self._trade_r()
-        tags = set(trades) | set(s["strategies"]) | {
-            r["strategy"] for r in self.store._rows("SELECT DISTINCT strategy FROM signals WHERE strategy IS NOT NULL")}
+        last = {r["strategy"]: r["t"] for r in self.store._rows(
+            "SELECT strategy, MAX(received_at) t FROM signals WHERE strategy IS NOT NULL GROUP BY strategy")}
+        tags = set(trades) | set(s["strategies"]) | set(last)
         changed = False
         out = []
         for tag in sorted(tags):
@@ -226,8 +233,11 @@ class Guard:
                 logger.warning(f"Risk guard REVIEW {tag}: drawdown {dd:.1f}R")
                 changed = True
             stt.update(paused=bool(st.get("paused")), paused_reason=st.get("paused_reason", ""),
-                       review=bool(st.get("review")))
+                       review=bool(st.get("review")), last_signal=last.get(tag),
+                       hidden=bool(st.get("hidden_at")) and (last.get(tag) or 0) <= st["hidden_at"])
             out.append(stt)
+        # Most recently active first; strategies that never sent an alert last.
+        out.sort(key=lambda x: -(x["last_signal"] or 0))
         if changed:
             self._save(s)
         return out
