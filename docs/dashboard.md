@@ -21,6 +21,9 @@ to your TradingView alerts:
 - **By pair / by strategy** tables: trades, win %, net PnL, expectancy,
   profit factor, average entry slippage vs TradingView, and open positions.
   Click a row to filter.
+- **Risk guard** (optional, off by default): per-strategy drawdown limits
+  in R, a same-direction currency exposure cap and a low-volatility alert,
+  with every setting editable on the page. See [Risk guard](risk-guard.md).
 - **Open positions**, **closed trades** and **recent signals**. Each signal
   shows its status (sent, executed, failed, rejected, not delivered) and the
   EA's result or error code, e.g. `10031 - no connection` or

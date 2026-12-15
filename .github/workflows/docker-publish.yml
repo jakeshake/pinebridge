@@ -7,6 +7,9 @@ on:
   # Repository at ghcr.io/<owner>/<image>:<branch-name>.
   push:
     branches: ["**"]
+    # A release tag (v1.2.3) also publishes :1.2.3, so an install can pin a
+    # version instead of following :latest.
+    tags: ["v*"]
     paths:
       - "signal-bridge/**"
       - "mt5-windows/**"
@@ -56,7 +59,9 @@ jobs:
         id: tags
         run: |
           image="ghcr.io/${{ github.repository_owner }}/${{ matrix.image }}"
-          if [ "$GITHUB_REF_NAME" = "main" ]; then
+          if [ "$GITHUB_REF_TYPE" = "tag" ]; then
+            ref_tag="${GITHUB_REF_NAME#v}"
+          elif [ "$GITHUB_REF_NAME" = "main" ]; then
             ref_tag=latest
           else
             ref_tag=$(echo "$GITHUB_REF_NAME" | tr -c 'A-Za-z0-9_.-' '-' | sed 's/-*$//')

@@ -61,6 +61,12 @@ a strategy on its own (nothing is deleted), filter by pair or strategy, and
 download the trades and signal log as CSV.
 [More about the dashboard](docs/dashboard.md).
 
+**Optional risk guard**, on the same page and off until you switch it on:
+per-strategy drawdown limits in R that flag a strategy for review and then
+pause its new entries, an optional cap on same-direction exposure to one
+currency (skip or half size), and a low-volatility alert. Exits always go
+through. [More about the risk guard](docs/risk-guard.md).
+
 <p align="center"><img src="docs/screenshots/dashboard.png" alt="Full Pinebridge Dashboard: tiles, equity and slippage charts, by-pair and by-strategy tables, and the closed-trades table" width="900"></p>
 
 **MetaTrader 5 in the VM**, running the Pinebridge EA. Its Experts tab
@@ -202,7 +208,9 @@ Running on Unraid with a Forex.com demo account: automatic first-boot
 install; live TradingView alerts end to end (market entries and exits,
 resting limit orders, double-down adds, SL/TP moves); close retries after a
 broker disconnect; FIFO-compliant closing on a US account; and the
-dashboard's fills, slippage and latency from real alerts. Docker Compose
+dashboard's fills, slippage and latency from real alerts. The risk guard
+is tested against a copy of that demo history (it's new, so run it on demo
+first). Docker Compose
 uses the same images. Proxmox and bring-your-own-MT5 reports are welcome.
 
 ## Repo layout
