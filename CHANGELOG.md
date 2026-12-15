@@ -1,5 +1,18 @@
 # Changelog
 
+## Unreleased: risk guard
+
+- **Risk guard** (off by default): a dashboard panel that checks every entry
+  before it reaches MT5. Per strategy: drawdown in R with a *review* flag and
+  a *pause* that blocks new entries until you resume (exits always pass); an
+  optional same-direction currency exposure cap (skip or half size); and a
+  low-volatility alert estimated from the strategy's stops. R comes from each
+  entry's stop and MT5's tick value, so broker SL/TP closes count. Blocked
+  entries show as **blocked** in Recent signals. See
+  [docs/risk-guard.md](docs/risk-guard.md).
+- The bridge now stores each entry's stop distance (`sl_pips`), added to an
+  existing database in place on start.
+
 ## Unreleased: Pinebridge and MT5 history in sync
 
 - **Times:** MT5 stamps deals in the trade server's time zone, not UTC, so
