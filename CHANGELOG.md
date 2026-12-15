@@ -1,6 +1,10 @@
 # Changelog
 
-## Unreleased: risk guard
+## 1.0.0 (2026-12-15)
+
+First tagged release. Images: `ghcr.io/jakeshake/pinebridge-bridge:1.0.0` and `pinebridge-mt5:1.0.0`.
+
+### Risk guard
 
 - **Risk guard** (off by default): a dashboard panel that checks every entry
   before it reaches MT5. Per strategy: drawdown in R with a *review* flag and
@@ -13,7 +17,7 @@
 - The bridge now stores each entry's stop distance (`sl_pips`), added to an
   existing database in place on start.
 
-## Unreleased: Pinebridge and MT5 history in sync
+### Pinebridge and MT5 history in sync
 
 - **Times:** MT5 stamps deals in the trade server's time zone, not UTC, so
   closed trades showed the server's offset late (e.g. +3 h on Forex.com).
@@ -37,7 +41,7 @@
 - **Exit reasons:** an optional `reason=<word>` on an exit alert (e.g.
   `reason=time`) shows in "Closed by" as "signal · time".
 
-## Unreleased: runs, per-trade PnL and strategy attribution
+### Runs, per-trade PnL and strategy attribution
 
 - **Runs:** "Start new run" (named, confirmed) resets the dashboard to a new
   test without deleting anything. The Run menu switches to earlier runs or
@@ -66,7 +70,7 @@
   Older EAs ignore the new fields; attribution then relies on the entry
   signal and the order comment.
 
-## Unreleased: dashboard follow-ups
+### Dashboard follow-ups
 
 - **EA v3.6:** close acks report the exit fill (volume-weighted across the
   closed legs) and the quote at send, so exits show fill price and slippage
@@ -76,7 +80,7 @@
 - **Equity chart:** the y-axis has a minimum span of 0.5% of equity,
   centred on the data.
 
-## Unreleased: Pinebridge Dashboard
+### Pinebridge Dashboard
 
 - **Dashboard** on the bridge's new LAN-only port 8081 (`DASHBOARD_PORT`,
   optional `DASHBOARD_PASSWORD`). It shows signals, fills, slippage against
