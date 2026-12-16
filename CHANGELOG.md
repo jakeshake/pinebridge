@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Shadow scoring: set `SHADOW_URL` and each entry alert is also sent to an outside model, whose score is stored and never changes the trade. New read-only `/api/feed` for a model container. See [docs/shadow-scoring.md](docs/shadow-scoring.md).
+
 ## 1.0.0 (2026-12-15)
 
 First tagged release. Images: `ghcr.io/jakeshake/pinebridge-bridge:1.0.0` and `pinebridge-mt5:1.0.0`.

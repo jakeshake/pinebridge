@@ -120,3 +120,10 @@ def validate():
             f"loaded from or generated into {SECRET_FILE}."
         )
     return problems
+
+# Shadow scoring: if set, every entry alert is also POSTed (in the background)
+# to this URL, e.g. a model container. The reply's {"score": 0..1} is stored
+# and never changes the trade. Empty = off.
+SHADOW_URL = os.environ.get("SHADOW_URL", "").strip()
+SHADOW_TOKEN = os.environ.get("SHADOW_TOKEN", "").strip()
+SHADOW_TIMEOUT_S = float(os.environ.get("SHADOW_TIMEOUT_S", "3"))

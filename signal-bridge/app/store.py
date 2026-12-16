@@ -51,6 +51,10 @@ CREATE TABLE IF NOT EXISTS runs(
     name TEXT NOT NULL,
     started_at REAL NOT NULL
 );
+CREATE TABLE IF NOT EXISTS shadow_scores(
+    signal_id TEXT PRIMARY KEY,
+    scored_at REAL, score REAL, model TEXT, latency_ms REAL, error TEXT, payload TEXT
+);
 CREATE TABLE IF NOT EXISTS strategy_backfill(
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     symbol TEXT NOT NULL, strategy TEXT NOT NULL,
@@ -205,6 +209,37 @@ class Store:
                 _num(ea_signal.get("sl_pips")) or None,
             ),
         )
+
+    # ---- shadow scoring (observe only) -----------------------------------
+
+    def record_shadow(self, signal_id, score=None, model=None, latency_ms=None, error=None, payload=None):
+        self._write(
+            "INSERT OR REPLACE INTO shadow_scores(signal_id, scored_at, score, model, latency_ms, error, payload)"
+            " VALUES (?,?,?,?,?,?,?)",
+            (signal_id, time.time(), score, model, latency_ms, error, payload),
+        )
+
+    def feed(self, since=0.0, limit=5000):
+        """Closed trades and shadow scores newer than `since`, for an external
+        model container. Read only. `payload` is exactly what the scorer was sent."""
+        trades, _signals = self.export(Filters())
+        trades = [t for t in trades if (t["closed_at"] or 0) > since][:limit]
+        scores = {r["signal_id"]: r for r in self._rows("SELECT * FROM shadow_scores")}
+        out = []
+        for t in trades:
+            sc = scores.get(t["entry_signal_id"])
+            out.append({
+                "position_id": t["position_id"], "strategy": t["strategy"], "symbol": t["symbol"],
+                "side": t["side"], "lots": t["lots"], "opened_at": t["opened_at"], "closed_at": t["closed_at"],
+                "entry_price": t["entry_price"], "exit_price": t["exit_price"], "pips": t["pips"],
+                "net_pnl": t["net_pnl"], "exit_reason": t["exit_reason"],
+                "entry_slip_tv_pips": t["entry_slip_tv_pips"], "entry_signal_id": t["entry_signal_id"],
+                "score": sc["score"] if sc else None, "model": sc["model"] if sc else None,
+                "features": json.loads(sc["payload"]).get("fields") if sc and sc["payload"] else None,
+            })
+        recent = self._rows("SELECT signal_id, scored_at, score, model, latency_ms, error FROM shadow_scores"
+                            " WHERE scored_at > ? ORDER BY scored_at LIMIT ?", (since, limit))
+        return {"since": since, "trades": out, "scores": recent}
 
     def mark_sent(self, signal_id, delivered):
         self._write(
