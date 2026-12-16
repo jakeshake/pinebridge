@@ -76,6 +76,9 @@ store = _open_store()
 from .guard import for_store  # noqa: E402
 
 guard = for_store(store) if store is not None else None
+from .shadow import Shadow  # noqa: E402
+
+shadow = Shadow(store)
 
 
 def _store_call(method, *args, **kwargs):
@@ -204,6 +207,7 @@ def webhook():
     _store_call("record_signal", signal_id, _without_secret(parsed_data), ea_signal, "received", guard_note)
     success, latency = zmq_client.send(ea_signal)
     _store_call("mark_sent", signal_id, success)
+    shadow.submit(signal_id, _without_secret(parsed_data), ea_signal)  # observe only, background
     logger.info(f"{'OK' if success else 'BUFFERED'} - ZMQ latency: {latency:.3f}ms (signal {signal_id})")
     logger.info("=" * 60)
 
