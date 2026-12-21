@@ -138,6 +138,34 @@ def create_app(store, password=None):
             return jsonify({"error": str(exc)}), 400
         return jsonify(run), 201
 
+    from .guard import for_store
+    guard = for_store(store)
+
+    @app.route("/api/guard", methods=["GET", "POST"])
+    def guard_api():
+        if request.method == "GET":
+            return jsonify(guard.status())
+        origin = request.headers.get("Origin")
+        if origin and urlparse(origin).netloc != request.host:
+            return jsonify({"error": "cross-origin request refused"}), 403
+        if not request.is_json:
+            return jsonify({"error": "send JSON"}), 415
+        try:
+            return jsonify(guard.update(request.get_json(silent=True) or {}))
+        except (ValueError, TypeError) as exc:
+            return jsonify({"error": str(exc)}), 400
+
+    @app.route("/api/feed")
+    def feed():
+        """Read-only JSON for a model container: closed trades (with the shadow
+        score and the features the scorer was sent) and recent scores."""
+        try:
+            since = float(request.args.get("since", 0))
+            limit = max(1, min(int(request.args.get("limit", 5000)), 20000))
+        except ValueError:
+            return jsonify({"error": "since and limit must be numbers"}), 400
+        return jsonify(store.feed(since, limit))
+
     @app.route("/api/export")
     def export():
         try:

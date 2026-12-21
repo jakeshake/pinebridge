@@ -51,6 +51,10 @@ CREATE TABLE IF NOT EXISTS runs(
     name TEXT NOT NULL,
     started_at REAL NOT NULL
 );
+CREATE TABLE IF NOT EXISTS shadow_scores(
+    signal_id TEXT PRIMARY KEY,
+    scored_at REAL, score REAL, model TEXT, latency_ms REAL, error TEXT, payload TEXT
+);
 CREATE TABLE IF NOT EXISTS strategy_backfill(
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     symbol TEXT NOT NULL, strategy TEXT NOT NULL,
@@ -71,6 +75,8 @@ MIGRATIONS = [
     ("deals", "offset_trusted", "INTEGER"),
     ("deals", "kind", "TEXT"),
     ("signals", "reason", "TEXT"),
+    # The stop distance each entry asked for: the risk guard's 1R.
+    ("signals", "sl_pips", "REAL"),
 ]
 
 # A server's UTC offset is a whole quarter hour between -12 h and +14 h.
@@ -109,6 +115,17 @@ def tv_reference_price(parsed):
         if value is not None:
             return value
     return None
+
+
+def _exit_tv_price(exits):
+    """TradingView's exit price: the exit signal's own, or the volume-weighted
+    average when the position was closed in parts. None if any part lacks one."""
+    if len(exits) == 1:
+        return exits[0]["tv_price"]
+    parts = [(s["tv_price"], s["fill_volume"]) for s in exits]
+    if any(p is None or not v for p, v in parts):
+        return None
+    return sum(p * v for p, v in parts) / sum(v for _, v in parts)
 
 
 def _vwap(deals):
@@ -190,8 +207,8 @@ class Store:
         symbol = str(ea_signal.get("symbol") or parsed.get("symbol") or "").upper()
         self._write(
             "INSERT OR REPLACE INTO signals(signal_id, received_at, signal, action, symbol, volume,"
-            " tv_price, tv_time, zone, status, detail, pip_size, strategy, reason)"
-            " VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+            " tv_price, tv_time, zone, status, detail, pip_size, strategy, reason, sl_pips)"
+            " VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
             (
                 signal_id, time.time(), str(parsed.get("signal", "")), ea_signal.get("action"),
                 symbol, _num(ea_signal.get("size")), tv_reference_price(parsed),
@@ -200,8 +217,40 @@ class Store:
                 status, detail, get_pip_size(symbol) if symbol else None,
                 normalize_strategy(parsed.get("strategy")),
                 normalize_strategy(parsed.get("reason")),
+                _num(ea_signal.get("sl_pips")) or None,
             ),
         )
+
+    # ---- shadow scoring (observe only) -----------------------------------
+
+    def record_shadow(self, signal_id, score=None, model=None, latency_ms=None, error=None, payload=None):
+        self._write(
+            "INSERT OR REPLACE INTO shadow_scores(signal_id, scored_at, score, model, latency_ms, error, payload)"
+            " VALUES (?,?,?,?,?,?,?)",
+            (signal_id, time.time(), score, model, latency_ms, error, payload),
+        )
+
+    def feed(self, since=0.0, limit=5000):
+        """Closed trades and shadow scores newer than `since`, for an external
+        model container. Read only. `payload` is exactly what the scorer was sent."""
+        trades, _signals = self.export(Filters())
+        trades = [t for t in trades if (t["closed_at"] or 0) > since][:limit]
+        scores = {r["signal_id"]: r for r in self._rows("SELECT * FROM shadow_scores")}
+        out = []
+        for t in trades:
+            sc = scores.get(t["entry_signal_id"])
+            out.append({
+                "position_id": t["position_id"], "strategy": t["strategy"], "symbol": t["symbol"],
+                "side": t["side"], "lots": t["lots"], "opened_at": t["opened_at"], "closed_at": t["closed_at"],
+                "entry_price": t["entry_price"], "exit_price": t["exit_price"], "pips": t["pips"],
+                "net_pnl": t["net_pnl"], "exit_reason": t["exit_reason"],
+                "entry_slip_tv_pips": t["entry_slip_tv_pips"], "entry_signal_id": t["entry_signal_id"],
+                "score": sc["score"] if sc else None, "model": sc["model"] if sc else None,
+                "features": json.loads(sc["payload"]).get("fields") if sc and sc["payload"] else None,
+            })
+        recent = self._rows("SELECT signal_id, scored_at, score, model, latency_ms, error FROM shadow_scores"
+                            " WHERE scored_at > ? ORDER BY scored_at LIMIT ?", (since, limit))
+        return {"since": since, "trades": out, "scores": recent}
 
     def mark_sent(self, signal_id, delivered):
         self._write(
@@ -477,7 +526,7 @@ class Store:
                 entry_sig.setdefault(s["order_ticket"], s)
             for t in (s["closed_tickets"] or "").strip(",").split(","):
                 if t.strip().isdigit():
-                    exit_sig.setdefault(int(t), s)
+                    exit_sig.setdefault(int(t), []).append(s)
 
         by_pos = {}
         for d in deals:
@@ -492,7 +541,10 @@ class Store:
             symbol = next((d["symbol"] for d in ins + outs + ds if d["symbol"]), None)
             entry = entry_sig.get(pos_id) or next(
                 (entry_sig[d["order_ticket"]] for d in ins if d["order_ticket"] in entry_sig), None)
-            exit_ = exit_sig.get(pos_id)
+            # A position closed in parts has several exit signals: the last one
+            # says why it ended, and all of them price the expected PnL.
+            exits = sorted(exit_sig.get(pos_id, []), key=lambda s: s["received_at"] or 0)
+            exit_ = exits[-1] if exits else None
             if ins:
                 side = 1 if ins[0]["side"] == "buy" else -1
             elif outs:
@@ -509,7 +561,7 @@ class Store:
             expected = None
             if entry and exit_:
                 expected = metrics.expected_pnl(
-                    metrics.side_of(entry["action"]), entry["tv_price"], exit_["tv_price"],
+                    metrics.side_of(entry["action"]), entry["tv_price"], _exit_tv_price(exits),
                     entry["tick_size"], entry["tick_value"], entry["fill_volume"] or vol_in,
                 )
             entry_slip = None

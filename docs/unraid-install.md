@@ -3,25 +3,26 @@
 Not on Unraid? See [docker-install.md](docker-install.md) for Docker
 Compose, Proxmox and running the EA on your own Windows machine.
 
-This repo ships Unraid container templates in `unraid-templates/` (plus the
-optional tunnel template in `extras/`), so you fill in a form instead of
-writing `docker run` commands. Nothing else needs downloading -- the images
+The Unraid container templates live in
+[jakeshake/unraid-templates](https://github.com/jakeshake/unraid-templates)
+(the optional tunnel template is in this repo's `extras/`), so you fill in a
+form instead of writing `docker run` commands. Nothing else needs downloading -- the images
 carry all the provisioning files.
 
 ## 1. Add the templates
 
-**From the Apps tab (once Pinebridge is listed in Community Applications):**
+**From the Apps tab (Community Applications):**
 open **Apps**, search for **Pinebridge**, and install `pinebridge-mt5` and
 `pinebridge-bridge`. Each one opens the same form described in step 2, so
 skip to step 2. For the tunnel, use one you already run, or install any
 cloudflared app from the Apps tab (search **cloudflared**) with your tunnel
 token -- see [cloudflare-tunnel-setup.md](cloudflare-tunnel-setup.md).
 
-**Or add them by hand** (before the listing is live, or if you prefer): open
+**Or add them by hand** (if you prefer): open
 a terminal on Unraid (the `>_` icon, top right) and run:
 
 ```bash
-cd /boot/config/plugins/dockerMan/templates-user && for t in mt5 bridge; do wget -qO "my-pinebridge_$t.xml" "https://raw.githubusercontent.com/jakeshake/pinebridge/main/unraid-templates/pinebridge-$t.xml"; done && wget -qO "my-pinebridge_tunnel.xml" "https://raw.githubusercontent.com/jakeshake/pinebridge/main/extras/pinebridge-tunnel.template"
+cd /boot/config/plugins/dockerMan/templates-user && for t in mt5 bridge; do wget -qO "my-pinebridge_$t.xml" "https://raw.githubusercontent.com/jakeshake/unraid-templates/main/pinebridge-$t.xml"; done && wget -qO "my-pinebridge_tunnel.xml" "https://raw.githubusercontent.com/jakeshake/pinebridge/main/extras/pinebridge-tunnel.template"
 ```
 
 Safe to re-run to pick up template updates. (Unraid saves each container's

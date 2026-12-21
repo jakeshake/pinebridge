@@ -61,6 +61,12 @@ a strategy on its own (nothing is deleted), filter by pair or strategy, and
 download the trades and signal log as CSV.
 [More about the dashboard](docs/dashboard.md).
 
+**Optional risk guard**, on the same page and off until you switch it on:
+per-strategy drawdown limits in R that flag a strategy for review and then
+pause its new entries, an optional cap on same-direction exposure to one
+currency (skip or half size), and a low-volatility alert. Exits always go
+through. [More about the risk guard](docs/risk-guard.md).
+
 <p align="center"><img src="docs/screenshots/dashboard.png" alt="Full Pinebridge Dashboard: tiles, equity and slippage charts, by-pair and by-strategy tables, and the closed-trades table" width="900"></p>
 
 **MetaTrader 5 in the VM**, running the Pinebridge EA. Its Experts tab
@@ -185,7 +191,7 @@ docker compose up -d       # add --profile tunnel for the Cloudflare Tunnel
 - [Unraid install](docs/unraid-install.md) · [Docker, Proxmox and bring-your-own-MT5](docs/docker-install.md)
 - [Cloudflare Tunnel setup](docs/cloudflare-tunnel-setup.md)
 - [TradingView alert format](docs/tradingview-alert-format.md) (what your Pine strategy should send)
-- [MT5 and EA setup, troubleshooting](docs/mt5-ea-setup.md) · [Dashboard](docs/dashboard.md) · [Architecture](docs/architecture.md)
+- [MT5 and EA setup, troubleshooting](docs/mt5-ea-setup.md) · [Dashboard](docs/dashboard.md) · [Risk guard](docs/risk-guard.md) · [Architecture](docs/architecture.md)
 
 ## Support
 
@@ -202,15 +208,16 @@ Running on Unraid with a Forex.com demo account: automatic first-boot
 install; live TradingView alerts end to end (market entries and exits,
 resting limit orders, double-down adds, SL/TP moves); close retries after a
 broker disconnect; FIFO-compliant closing on a US account; and the
-dashboard's fills, slippage and latency from real alerts. Docker Compose
+dashboard's fills, slippage and latency from real alerts. The risk guard
+is tested against a copy of that demo history (it's new, so run it on demo
+first). Docker Compose
 uses the same images. Proxmox and bring-your-own-MT5 reports are welcome.
 
 ## Repo layout
 
 - `signal-bridge/`: the `pinebridge-bridge` image (Flask webhook, ZeroMQ, dashboard)
 - `mt5-windows/`: the `pinebridge-mt5` image, built on dockur/windows; `oem/` holds the provisioning scripts and the EA source
-- `unraid-templates/`: the Unraid templates listed in Community Applications
-- `extras/`: the optional `pinebridge-tunnel` Unraid template (`.template`, not `.xml`, so Community Applications doesn't list a second cloudflared)
+- `extras/`: the optional `pinebridge-tunnel` Unraid template (`.template`, not `.xml`, so Community Applications doesn't list a second cloudflared); the Pinebridge templates themselves are in [jakeshake/unraid-templates](https://github.com/jakeshake/unraid-templates)
 - `docs/`: setup guides
 
 ## Support the project
