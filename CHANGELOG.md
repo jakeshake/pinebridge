@@ -4,6 +4,25 @@
 
 - Shadow scoring: set `SHADOW_URL` and each entry alert is also sent to an outside model, whose score is stored and never changes the trade. New read-only `/api/feed` for a model container. See [docs/shadow-scoring.md](docs/shadow-scoring.md).
 
+### Close by quantity
+
+- **Exits can carry a size:** `qty` (units) or `size` (lots) on a
+  `closelong` / `closeshort` / `close` closes only that much, oldest
+  position first (FIFO). Where the amount ends inside a position, EA v3.9
+  closes part of it; the rest keeps its own SL/TP. Lets a strategy hold two
+  legs on one symbol and close them separately.
+- **Unchanged without a size:** an exit with no `qty`/`size` still closes
+  every matching position on the symbol. The bridge only sends the new
+  `close_lots` field when the alert has a size.
+- **EA v3.9:** recompile, then remove the EA from the chart and attach it
+  again. A failed partial close is not queued for retry (the queue closes
+  whole tickets); it logs and sends a push notification instead.
+- **Check before updating:** if your alerts already send `qty`, `size` or
+  `risk_lots` on an exit, that exit now closes only that amount. Remove the
+  field if you want it to close everything.
+- **Dashboard:** a position closed in parts counts as one trade once the last
+  part is closed, and its expected PnL uses every exit's TradingView price.
+
 ## 1.0.0 (2026-12-15)
 
 First tagged release. Images: `ghcr.io/jakeshake/pinebridge-bridge:1.0.0` and `pinebridge-mt5:1.0.0`.

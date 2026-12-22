@@ -117,6 +117,17 @@ def tv_reference_price(parsed):
     return None
 
 
+def _exit_tv_price(exits):
+    """TradingView's exit price: the exit signal's own, or the volume-weighted
+    average when the position was closed in parts. None if any part lacks one."""
+    if len(exits) == 1:
+        return exits[0]["tv_price"]
+    parts = [(s["tv_price"], s["fill_volume"]) for s in exits]
+    if any(p is None or not v for p, v in parts):
+        return None
+    return sum(p * v for p, v in parts) / sum(v for _, v in parts)
+
+
 def _vwap(deals):
     vol = sum(d["volume"] or 0 for d in deals)
     if not vol:
@@ -515,7 +526,7 @@ class Store:
                 entry_sig.setdefault(s["order_ticket"], s)
             for t in (s["closed_tickets"] or "").strip(",").split(","):
                 if t.strip().isdigit():
-                    exit_sig.setdefault(int(t), s)
+                    exit_sig.setdefault(int(t), []).append(s)
 
         by_pos = {}
         for d in deals:
@@ -530,7 +541,10 @@ class Store:
             symbol = next((d["symbol"] for d in ins + outs + ds if d["symbol"]), None)
             entry = entry_sig.get(pos_id) or next(
                 (entry_sig[d["order_ticket"]] for d in ins if d["order_ticket"] in entry_sig), None)
-            exit_ = exit_sig.get(pos_id)
+            # A position closed in parts has several exit signals: the last one
+            # says why it ended, and all of them price the expected PnL.
+            exits = sorted(exit_sig.get(pos_id, []), key=lambda s: s["received_at"] or 0)
+            exit_ = exits[-1] if exits else None
             if ins:
                 side = 1 if ins[0]["side"] == "buy" else -1
             elif outs:
@@ -547,7 +561,7 @@ class Store:
             expected = None
             if entry and exit_:
                 expected = metrics.expected_pnl(
-                    metrics.side_of(entry["action"]), entry["tv_price"], exit_["tv_price"],
+                    metrics.side_of(entry["action"]), entry["tv_price"], _exit_tv_price(exits),
                     entry["tick_size"], entry["tick_value"], entry["fill_volume"] or vol_in,
                 )
             entry_slip = None

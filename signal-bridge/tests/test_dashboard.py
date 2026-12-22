@@ -126,6 +126,29 @@ def test_round_trip_position_expected_vs_actual(store):
     assert k["market_fill_rate"] == 1.0
 
 
+def test_position_closed_in_two_parts(store):
+    # 1.0 lot long, half closed at TV 1.08700, the rest at TV 1.08900.
+    _entry(store)
+    reports.handle(store, json.dumps({"type": "ack", "signal_id": "s1", "ok": True, "order": 5001,
+                                      "fill_price": 1.08500, "volume": 1.0, "tick_size": 0.00001, "tick_value": 1.0}))
+    reports.handle(store, json.dumps({"type": "deal", "symbol": "EURUSD", "side": "buy", "deal": 1, "order": 5001,
+                                      "position_id": 5001, "entry": "in", "volume": 1.0, "price": 1.08500, "time": 1.0}))
+    for n, (sid, price, profit) in enumerate((("x1", 1.08700, 100.0), ("x2", 1.08900, 200.0)), start=2):
+        store.record_signal(sid, {"signal": "closelong", "symbol": "EURUSD", "close_price": price, "qty": "50000"},
+                            {"action": "CLOSELONG", "symbol": "EURUSD", "close_lots": 0.5})
+        reports.handle(store, json.dumps({"type": "ack", "signal_id": sid, "ok": True, "closed_tickets": [5001],
+                                          "fill_price": price, "volume": 0.5}))
+        reports.handle(store, json.dumps({"type": "deal", "symbol": "EURUSD", "side": "sell", "deal": n, "order": 5000 + n,
+                                          "position_id": 5001, "entry": "out", "volume": 0.5, "price": price,
+                                          "profit": profit, "time": float(n), "reason": "ea"}))
+        [pos] = store.positions()
+        assert pos["closed"] is (sid == "x2")            # half closed is still open
+    assert pos["pips"] == pytest.approx(30.0)
+    assert pos["expected_pnl"] == pytest.approx(300.0)   # both exits priced, not just one
+    assert pos["exit_signal_id"] == "x2"
+    assert store.overview()["kpis"]["closed_trades"] == 1
+
+
 def test_broker_sl_close_without_signal_has_no_expected(store):
     _entry(store)
     reports.handle(store, json.dumps({"type": "ack", "signal_id": "s1", "ok": True, "order": 7,
