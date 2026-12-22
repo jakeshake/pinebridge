@@ -44,6 +44,41 @@ On entries (`long`/`short`/`armlong`/`armshort`) the bridge also:
 Closes still act on every Pinebridge position on the symbol, as before,
 whatever their tag.
 
+## Timed entries
+
+A bar-close alert can't fire before the bar closes, and TradingView then
+takes a few seconds (sometimes 10 to 20) to deliver it. If your script knows
+in advance when it will trade, let it announce the entry early. The bridge
+holds it and sends it to MT5 at the exact moment, by the server's clock.
+
+| Field | Meaning |
+|---|---|
+| `execute_at` | When to trade: epoch seconds or milliseconds, or an ISO time. At most 1 hour ahead. |
+| `once` | A key for this one trade, e.g. `g-20261230`. Must also be on the normal entry alert. |
+| `confirm_within` | Optional. Seconds to wait for the normal alert after the release (default 300). |
+
+1. A few minutes early, send the entry from a Pine `alert()` call:
+   `signal=short,symbol=USDJPY,qty=6000,entry_price=161.5,sl_price=162.0,strategy=my-tag,once=g-20261230,execute_at=1798592070000`
+2. When the strategy's own order fills, send the normal entry with the same
+   `once` and no `execute_at`.
+
+The normal alert confirms the early one:
+
+| What happened to the early one | The normal alert |
+|---|---|
+| Traded, or its result isn't known | not sent, shown as **covered** |
+| Never came, came more than 20 s late, or MT5 refused it | trades as usual |
+| Traded, but the normal alert never came | the bridge closes the position after `confirm_within`, since no exit alert would come for it |
+
+An exit on the symbol cancels an entry that is still waiting. The risk guard
+checks it at the moment it is sent. Waiting entries survive a restart; if the
+bridge was down at the moment itself, the normal alert trades. The early fill's
+slippage is measured against the price in the normal alert.
+
+The TradingView alert must be set to **Order fills and alert() function
+calls**, with the secret in the webhook URL. **Update the bridge first:** an
+older bridge ignores `execute_at` and would trade the early alert at once.
+
 ## Exits
 
 `signal=closelong` / `closeshort` / `close` / `closealllong` / `closeallshort`

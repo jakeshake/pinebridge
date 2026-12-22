@@ -79,6 +79,7 @@ guard = for_store(store) if store is not None else None
 from .shadow import Shadow  # noqa: E402
 
 shadow = Shadow(store)
+from .timed import Timed  # noqa: E402
 
 
 def _store_call(method, *args, **kwargs):
@@ -122,6 +123,29 @@ def _secret_ok(parsed_data):
         return True
     supplied = str(parsed_data.get("secret", "")) or request.args.get("secret", "")
     return hmac.compare_digest(supplied.encode(), config.WEBHOOK_SECRET.encode())
+
+
+def _dispatch(signal_id, parsed, ea_signal):
+    """Risk guard, record, send to MT5. Returns (sent, latency_ms, note);
+    sent is None when the guard blocked it."""
+    send_it, checked, note = guard.check(ea_signal) if guard else (True, ea_signal, "")
+    if not send_it:
+        logger.warning(f"BLOCKED - {note} (signal {signal_id})")
+        _store_call("record_signal", signal_id, parsed, checked, "blocked", note)
+        return None, 0, note
+    if note:
+        logger.warning(f"{note} (signal {signal_id})")
+        ea_signal.update(checked)   # e.g. half size
+    ea_signal["signal_id"] = signal_id
+    _store_call("record_signal", signal_id, parsed, ea_signal, "received", note)
+    success, latency = zmq_client.send(ea_signal)
+    _store_call("mark_sent", signal_id, success)
+    shadow.submit(signal_id, parsed, ea_signal)  # observe only, background
+    logger.info(f"{'OK' if success else 'BUFFERED'} - ZMQ latency: {latency:.3f}ms (signal {signal_id})")
+    return success, latency, note
+
+
+timed = Timed(store, _dispatch, lambda: reports.last_report_at)
 
 
 @app.route("/health", methods=["GET"])
@@ -196,19 +220,30 @@ def webhook():
             400,
         )
 
-    send_it, ea_signal, guard_note = guard.check(ea_signal) if guard else (True, ea_signal, "")
-    if not send_it:
-        logger.warning(f"BLOCKED - {guard_note} (signal {signal_id})")
-        _store_call("record_signal", signal_id, _without_secret(parsed_data), ea_signal, "blocked", guard_note)
-        return jsonify({"status": "blocked", "message": guard_note, "signal": ea_signal})
-    if guard_note:
-        logger.warning(f"{guard_note} (signal {signal_id})")
+    if "execute_at" in parsed_data:
+        # Announced early: held here and sent at that moment (see timed.py).
+        # Recorded first, so a release that is due at once finds its row.
+        _store_call("record_signal", signal_id, _without_secret(parsed_data), ea_signal, "held", "")
+        try:
+            note = timed.schedule(signal_id, parsed_data, ea_signal)
+        except ValueError as exc:
+            logger.warning(f"Timed entry not held: {exc}")
+            _store_call("record_signal", signal_id, _without_secret(parsed_data), None, "rejected", str(exc))
+            return jsonify({"status": "error", "message": str(exc)}), 400
+        logger.info(f"HELD - {note} (signal {signal_id})")
+        return jsonify({"status": "held", "message": note, "signal": ea_signal})
 
-    _store_call("record_signal", signal_id, _without_secret(parsed_data), ea_signal, "received", guard_note)
-    success, latency = zmq_client.send(ea_signal)
-    _store_call("mark_sent", signal_id, success)
-    shadow.submit(signal_id, _without_secret(parsed_data), ea_signal)  # observe only, background
-    logger.info(f"{'OK' if success else 'BUFFERED'} - ZMQ latency: {latency:.3f}ms (signal {signal_id})")
+    if ea_signal["action"] in translate.ENTRY_ACTIONS:
+        note = timed.covers(signal_id, parsed_data)
+        if note:
+            logger.info(f"NOT SENT - {note} (signal {signal_id})")
+            _store_call("record_signal", signal_id, _without_secret(parsed_data), ea_signal, "covered", note)
+            return jsonify({"status": "covered", "message": note, "signal": ea_signal})
+    timed.cancel_for(ea_signal)
+
+    success, latency, guard_note = _dispatch(signal_id, _without_secret(parsed_data), ea_signal)
+    if success is None:
+        return jsonify({"status": "blocked", "message": guard_note, "signal": ea_signal})
     logger.info("=" * 60)
 
     return jsonify(
@@ -333,6 +368,7 @@ def main():
     logger.info(f"Webhook secret required: {config.REQUIRE_SECRET}")
     _log_tradingview_setup()
     _start_dashboard()
+    timed.start()
     logger.info("=" * 60)
     app.run(host=config.FLASK_HOST, port=config.FLASK_PORT, threaded=True, debug=False)
 
