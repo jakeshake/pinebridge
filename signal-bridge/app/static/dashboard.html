@@ -109,7 +109,8 @@
     background: var(--surface-2); border: 1px solid var(--grid); border-radius: 6px; padding: 3px 6px; }
   #guard input.ccy { width: 48px; text-transform: uppercase; }
   #guard tr.dirty td { background: rgba(250, 178, 25, 0.06); }
-  .st.blocked::before { background: var(--warning); }
+  .st.blocked::before, .st.missed::before { background: var(--warning); }
+  .st.held::before, .st.covered::before, .st.cancelled::before { background: var(--text-muted); }
   .st.gpaused::before { background: var(--critical); } .st.greview::before { background: var(--warning); }
   .st.gok::before { background: var(--good); } .st.goff::before { background: var(--text-muted); }
   dialog .actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 14px; }

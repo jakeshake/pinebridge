@@ -88,6 +88,8 @@ def _round_offset(seconds):
     return round(seconds / OFFSET_STEP) * OFFSET_STEP
 
 ENTRY_ACTIONS = {"BUY", "SELL"}
+# Entries that were never meant to reach MT5 (see timed.py): not misses.
+NEVER_SENT = {"held", "covered", "missed", "cancelled"}
 DEFAULT_MAGIC = 777777       # the EA's MagicNumber input default
 OUT_ENTRIES = ("out", "out_by")
 CLOSED_TRADES_SHOWN = 500    # the page; exports have every trade
@@ -251,6 +253,16 @@ class Store:
         recent = self._rows("SELECT signal_id, scored_at, score, model, latency_ms, error FROM shadow_scores"
                             " WHERE scored_at > ? ORDER BY scored_at LIMIT ?", (since, limit))
         return {"since": since, "trades": out, "scores": recent}
+
+    def set_status(self, signal_id, status, detail=""):
+        self._write("UPDATE signals SET status=?, detail=? WHERE signal_id=?", (status, detail, signal_id))
+
+    def set_tv_price(self, signal_id, parsed):
+        """Give a timed entry the price TradingView entered at, from the normal
+        alert that confirmed it, so its slippage is measured against that."""
+        price = tv_reference_price(parsed)
+        if price is not None:
+            self._write("UPDATE signals SET tv_price=? WHERE signal_id=?", (price, signal_id))
 
     def mark_sent(self, signal_id, delivered):
         self._write(
@@ -649,7 +661,7 @@ class Store:
         closed = [t for t in trades if t["closed"]]
         open_positions = self._open_positions(ea, deals, sigs, position_strategy, f)
 
-        entries = [s for s in signals if s["action"] in ENTRY_ACTIONS]
+        entries = [s for s in signals if s["action"] in ENTRY_ACTIONS and s["status"] not in NEVER_SENT]
         filled = [s for s in entries if s["status"] == "executed" and s["fill_price"]]
         slips = [{"pips": s["slip_tv_pips"], "money": s["slip_tv_money"], "symbol": s["symbol"],
                   "strategy": s["strategy"], "at": s["received_at"]}

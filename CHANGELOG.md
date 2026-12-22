@@ -4,6 +4,16 @@
 
 - Shadow scoring: set `SHADOW_URL` and each entry alert is also sent to an outside model, whose score is stored and never changes the trade. New read-only `/api/feed` for a model container. See [docs/shadow-scoring.md](docs/shadow-scoring.md).
 
+### Timed entries
+
+- **An entry can be announced early and sent at an exact second:** add
+  `execute_at` and `once` to a `long`/`short` alert. The bridge holds it and
+  hands it to MT5 at that moment, so TradingView's delivery delay no longer
+  matters. The script's normal entry, with the same `once`, then acts as the
+  confirmation and is not traded twice. No EA update needed. See
+  [docs/tradingview-alert-format.md](docs/tradingview-alert-format.md#timed-entries).
+- Alerts without these fields behave exactly as before.
+
 ### Close by quantity
 
 - **Exits can carry a size:** `qty` (units) or `size` (lots) on a
