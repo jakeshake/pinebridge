@@ -141,7 +141,7 @@ uint        g_lastResyncTick = 0;
 int OnInit()
 {
    Log("====================================================");
-   Log("Pinebridge EA (TradingView ZeroMQ Executor) v3.8 Starting...");
+   Log("Pinebridge EA (TradingView ZeroMQ Executor) v3.9 Starting...");
    Log("  Using: ding9736/MQL5-ZeroMQ library");
    Log("====================================================");
 
@@ -814,7 +814,7 @@ void SendHeartbeat(bool force)
               + "," + JBool("connected", (bool)TerminalInfoInteger(TERMINAL_CONNECTED))
               + "," + JBool("terminal_trade_allowed", (bool)TerminalInfoInteger(TERMINAL_TRADE_ALLOWED))
               + "," + JBool("ea_trade_allowed", (bool)MQLInfoInteger(MQL_TRADE_ALLOWED))
-              + "," + JStr("ea_version", "3.8")
+              + "," + JStr("ea_version", "3.9")
               + "," + JInt("server_offset", ServerOffset())
               + "," + JInt("magic", (long)MagicNumber)
               + "," + JInt("pending_close_retries", ArraySize(g_retryTickets))
