@@ -1,0 +1,84 @@
+//@version=6
+// Pinebridge example: shows working alert messages, not a profitable strategy.
+// EMA cross, ATR stop, half off at the first target, the rest at the second
+// target, the stop or an opposite cross.
+strategy("Pinebridge example", overlay = true, initial_capital = 10000, currency = currency.USD, default_qty_type = strategy.fixed,
+     default_qty_value = 2000, pyramiding = 0, process_orders_on_close = false, calc_on_every_tick = false)
+
+tag     = input.string("example-v1", "Strategy tag (unique, a-z 0-9 . _ -, max 16)")
+units   = input.int(2000, "Size in units (1000 = 0.01 lot)", minval = 2000, step = 2000)
+fastLen = input.int(20, "Fast EMA", minval = 1)
+slowLen = input.int(50, "Slow EMA", minval = 2)
+stopAtr = input.float(2.0, "Stop (x ATR)", minval = 0.1, step = 0.1)
+tp1R    = input.float(1.0, "First target (x stop distance)", minval = 0.1, step = 0.1)
+tp2R    = input.float(2.0, "Second target (x stop distance)", minval = 0.1, step = 0.1)
+
+if barstate.isfirst and syminfo.type != "forex"
+    runtime.error("This example sizes and measures pips for forex pairs only.")
+
+// ---- Pinebridge messages ----------------------------------------------------
+pip  = str.contains(syminfo.ticker, "JPY") ? 0.01 : 0.0001
+half = math.floor(units / 2 / 1000) * 1000   // brokers trade in steps of 1000 units
+
+px(float p) => str.tostring(math.round_to_mintick(p), format.mintick)
+base(string signal) => "signal=" + signal + ",symbol=" + syminfo.ticker + ",strategy=" + tag
+
+entryMsg(string signal, float sl, float tp) =>
+    base(signal) + ",qty=" + str.tostring(units, "#") + ",entry_price=" + px(close) +
+     ",sl_price=" + px(sl) + ",tp_price=" + px(tp)
+
+// qty 0 = close everything Pinebridge holds on this symbol.
+exitMsg(string signal, int qty, string reason, float pips) =>
+    base(signal) + (qty > 0 ? ",qty=" + str.tostring(qty, "#") : "") + ",reason=" + reason +
+     ",pips=" + str.tostring(pips, "0.0")
+
+// ---- signals: all from closed bars --------------------------------------------
+fast = ta.ema(close, fastLen)
+slow = ta.ema(close, slowLen)
+atr  = ta.atr(14)
+up   = ta.crossover(fast, slow)
+down = ta.crossunder(fast, slow)
+flat = strategy.position_size == 0
+
+var float entry = na
+var float sl    = na
+var float tp1   = na
+var float tp2   = na
+
+// Only enter when flat: an entry never closes the other side in MT5.
+goLong  = up and flat and not na(atr)
+goShort = down and flat and not na(atr)
+if goLong or goShort
+    dir  = goLong ? 1 : -1
+    dist = stopAtr * atr
+    entry := close
+    sl    := close - dir * dist
+    tp1   := close + dir * dist * tp1R
+    tp2   := close + dir * dist * tp2R
+if goLong
+    strategy.entry("Long", strategy.long, qty = units, alert_message = entryMsg("long", sl, tp2))
+if goShort
+    strategy.entry("Short", strategy.short, qty = units, alert_message = entryMsg("short", sl, tp2))
+
+// ---- exits: every order call carries its own message ----------------------------
+avg    = flat ? entry : strategy.position_avg_price
+lSl    = (sl - avg) / pip
+lTp1   = (tp1 - avg) / pip
+lTp2   = (tp2 - avg) / pip
+if goLong or strategy.position_size > 0
+    strategy.exit("L half", "Long", qty = half, limit = tp1, stop = sl,
+         alert_profit = exitMsg("closelong", half, "tp1", lTp1), alert_loss = exitMsg("closelong", half, "stop", lSl))
+    strategy.exit("L rest", "Long", limit = tp2, stop = sl,
+         alert_profit = exitMsg("closelong", 0, "tp2", lTp2), alert_loss = exitMsg("closelong", 0, "stop", lSl))
+if goShort or strategy.position_size < 0
+    strategy.exit("S half", "Short", qty = half, limit = tp1, stop = sl,
+         alert_profit = exitMsg("closeshort", half, "tp1", -lTp1), alert_loss = exitMsg("closeshort", half, "stop", -lSl))
+    strategy.exit("S rest", "Short", limit = tp2, stop = sl,
+         alert_profit = exitMsg("closeshort", 0, "tp2", -lTp2), alert_loss = exitMsg("closeshort", 0, "stop", -lSl))
+if strategy.position_size > 0 and down
+    strategy.close("Long", alert_message = exitMsg("closelong", 0, "reverse", (close - avg) / pip))
+if strategy.position_size < 0 and up
+    strategy.close("Short", alert_message = exitMsg("closeshort", 0, "reverse", (avg - close) / pip))
+
+plot(fast, "Fast EMA", color.teal)
+plot(slow, "Slow EMA", color.orange)
