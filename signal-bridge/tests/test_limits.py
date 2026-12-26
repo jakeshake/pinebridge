@@ -1,5 +1,6 @@
 """Account limits, repeated alerts, and entries that must not fill late."""
 import json
+import os
 import subprocess
 import sys
 import textwrap
@@ -288,7 +289,8 @@ def test_entry_sent_while_mt5_is_down_never_arrives_late():
         assert got(p) == [5, 6]
         print("ok")
     """)
-    r = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, timeout=60)
+    r = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, timeout=60,
+                       cwd=os.path.join(os.path.dirname(__file__), ".."))
     assert r.stdout.strip().endswith("ok"), r.stderr[-1500:]
 
 
