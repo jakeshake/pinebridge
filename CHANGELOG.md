@@ -4,6 +4,8 @@
 
 - Shadow scoring: set `SHADOW_URL` and each entry alert is also sent to an outside model, whose score is stored and never changes the trade. New read-only `/api/feed` for a model container. See [docs/shadow-scoring.md](docs/shadow-scoring.md).
 
+- New [AI prompt](docs/ai-prompt.md) and [example strategy](docs/examples/pinebridge-example.pine) for writing Pine scripts whose alerts work with Pinebridge.
+
 ### Order safety
 
 - **An entry no longer fills late.** While MT5 was closed or restarting, ZeroMQ

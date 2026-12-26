@@ -3,6 +3,8 @@
 Set your TradingView alert's "Message" field to a flat `key=value,...`
 string (a JSON object body also works, with the same keys).
 
+Writing the script with AI? Start from the [prompt and example](ai-prompt.md).
+
 ## Required for every alert
 
 | Field | Meaning |

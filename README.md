@@ -91,7 +91,7 @@ market order) fires an alert with the message Pinebridge executes.
 | You need | Details |
 |---|---|
 | **TradingView** | A paid plan that includes webhook alerts, with two-factor authentication turned on (TradingView requires it for webhooks). |
-| **A Pine strategy** | One that builds its alert messages in the [Pinebridge alert format](docs/tradingview-alert-format.md). An indicator or someone else's script that sends other text won't work as-is. |
+| **A Pine strategy** | One that builds its alert messages in the [Pinebridge alert format](docs/tradingview-alert-format.md). An indicator or someone else's script that sends other text won't work as-is. Writing or converting one with AI? Use the [AI prompt](docs/ai-prompt.md). |
 | **An MT5 broker account** | Any broker that offers MetaTrader 5. **Use a demo account first.** Your TradingView symbol has to match the MT5 symbol exactly (`EURUSD`, not `EURUSD.a`). |
 | **A public HTTPS address** | TradingView only sends webhooks to `https://`. A free Cloudflare account with a domain on it (for the tunnel), or a reverse proxy you already run. |
 | **A Windows licence** | The VM installs Windows 11 from Microsoft's evaluation image. You're responsible for licensing it properly. |
@@ -195,7 +195,7 @@ docker compose up -d       # add --profile tunnel for the Cloudflare Tunnel
 
 - [Unraid install](docs/unraid-install.md) · [Docker, Proxmox and bring-your-own-MT5](docs/docker-install.md)
 - [Cloudflare Tunnel setup](docs/cloudflare-tunnel-setup.md)
-- [TradingView alert format](docs/tradingview-alert-format.md) (what your Pine strategy should send)
+- [TradingView alert format](docs/tradingview-alert-format.md) (what your Pine strategy should send) · [Build a strategy with AI](docs/ai-prompt.md) (copy-paste prompt and example)
 - [MT5 and EA setup, troubleshooting](docs/mt5-ea-setup.md) · [Dashboard](docs/dashboard.md) · [Risk guard](docs/risk-guard.md) · [Architecture](docs/architecture.md)
 
 ## Support

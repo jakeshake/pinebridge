@@ -2,7 +2,7 @@
 // Pinebridge example: shows working alert messages, not a profitable strategy.
 // EMA cross, ATR stop, half off at the first target, the rest at the second
 // target, the stop or an opposite cross.
-strategy("Pinebridge example", overlay = true, initial_capital = 10000, default_qty_type = strategy.fixed,
+strategy("Pinebridge example", overlay = true, initial_capital = 10000, currency = currency.USD, default_qty_type = strategy.fixed,
      default_qty_value = 2000, pyramiding = 0, process_orders_on_close = false, calc_on_every_tick = false)
 
 tag     = input.string("example-v1", "Strategy tag (unique, a-z 0-9 . _ -, max 16)")
