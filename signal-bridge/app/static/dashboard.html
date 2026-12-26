@@ -110,7 +110,10 @@
   #guard input.ccy { width: 48px; text-transform: uppercase; }
   #guard tr.dirty td { background: rgba(250, 178, 25, 0.06); }
   .st.blocked::before, .st.missed::before { background: var(--warning); }
-  .st.held::before, .st.covered::before, .st.cancelled::before { background: var(--text-muted); }
+  .st.held::before, .st.covered::before, .st.cancelled::before, .st.repeated::before { background: var(--text-muted); }
+  .limits input[type=number] { width: 84px; font: inherit; font-size: 13px; color: var(--text-primary);
+    background: var(--surface-2); border: 1px solid var(--grid); border-radius: 6px; padding: 3px 6px; }
+  .limits.dirty { background: rgba(250, 178, 25, 0.06); }
   .st.gpaused::before { background: var(--critical); } .st.greview::before { background: var(--warning); }
   .st.gok::before { background: var(--good); } .st.goff::before { background: var(--text-muted); }
   dialog .actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 14px; }
@@ -165,6 +168,23 @@
       <div class="tablewrap" id="byStrategy"></div>
     </section>
   </div>
+
+  <section class="card" id="limitsCard">
+    <h2>Account limits</h2>
+    <p class="hint">For the whole account, whether or not the risk guard is on. Only new entries are blocked: exits always go through,
+    and open positions and resting limit orders stay as they are. <b>Daily loss</b> is in account currency, from 17:00 to 17:00 New York,
+    floating losses included. <b>Repeats</b> drops the same alert, word for word, within that many seconds. 0 turns a limit off.</p>
+    <div class="guardbar limits" id="limits">
+      <button type="button" id="limStop">Stop all new entries</button>
+      <span class="st gok" id="limState">…</span>
+      <label>Max lots per entry <input type="number" id="lim_max_lots" min="0" step="0.01"></label>
+      <label>Daily loss <input type="number" id="lim_day_loss" min="0" step="1"></label>
+      <label>Repeats (s) <input type="number" id="lim_repeat_s" min="0" max="3600" step="1"></label>
+      <button type="button" id="limSave">Save</button>
+      <span class="exp" id="limDay"></span>
+      <span class="error" id="limErr" hidden></span>
+    </div>
+  </section>
 
   <section class="card" id="guardCard">
     <h2>Risk guard</h2>
@@ -675,6 +695,41 @@ async function refresh() {
     $("updated").classList.add("error");
   }
 }
+// ---- account limits --------------------------------------------------------
+const LIMITS = ["max_lots", "day_loss", "repeat_s"];
+async function limitsPost(body) {
+  $("limErr").hidden = true;
+  const r = await fetch("/api/limits", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  const d = await r.json();
+  if (!r.ok) { $("limErr").textContent = d.error || "HTTP " + r.status; $("limErr").hidden = false; return; }
+  renderLimits(d, !!body.set);
+}
+function renderLimits(d, force) {
+  const box = $("limits");
+  $("limStop").textContent = d.blocked ? "Resume new entries" : "Stop all new entries";
+  $("limStop").dataset.action = d.blocked ? "resume" : "stop";
+  $("limState").className = "st " + (d.blocked ? "gpaused" : "gok");
+  $("limState").textContent = d.blocked || "entries allowed";
+  const day = d.day || {};
+  $("limDay").textContent = day.loss == null ? "Today: no account report from MT5 yet"
+    : "Today: deepest loss " + fmt(day.loss, 2) + ", now " + signed(day.now - day.start_equity, 2);
+  if (!force && box.classList.contains("dirty")) return;   // don't wipe edits in progress
+  for (const k of LIMITS) $("lim_" + k).value = d[k];
+  box.classList.remove("dirty");
+}
+async function refreshLimits() {
+  try {
+    const r = await fetch("/api/limits", { cache: "no-store" });
+    if (r.ok) renderLimits(await r.json(), false);
+  } catch (e) { /* the main refresh reports connection problems */ }
+}
+for (const k of LIMITS) $("lim_" + k).oninput = () => $("limits").classList.add("dirty");
+$("limSave").onclick = () => limitsPost({ set: Object.fromEntries(LIMITS.map((k) => [k, +$("lim_" + k).value])) });
+$("limStop").onclick = () => {
+  const action = $("limStop").dataset.action || "stop";
+  if (action === "stop" || confirm("Resume new entries? Today's loss count restarts from now.")) limitsPost({ action });
+};
+
 // ---- risk guard ------------------------------------------------------------
 async function guardPost(body) {
   $("guardErr").hidden = true;
@@ -765,7 +820,9 @@ $("guardShowHidden").onchange = () => refreshGuard(true);
 syncUrl();
 refresh();
 refreshGuard();
+refreshLimits();
 setInterval(refresh, 15000);
+setInterval(refreshLimits, 15000);
 setInterval(refreshGuard, 15000);
 let resizeTimer;
 window.addEventListener("resize", () => { clearTimeout(resizeTimer); resizeTimer = setTimeout(refresh, 250); });

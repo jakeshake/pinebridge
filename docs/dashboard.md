@@ -24,8 +24,12 @@ to your TradingView alerts:
 - **Risk guard** (optional, off by default): per-strategy drawdown limits
   in R, a same-direction currency exposure cap and a low-volatility alert,
   with every setting editable on the page. See [Risk guard](risk-guard.md).
+- **Account limits**: a button that stops all new entries, a maximum size per
+  entry, a daily loss limit and the repeated-alert check. See
+  [Account limits](risk-guard.md#account-limits).
 - **Open positions**, **closed trades** and **recent signals**. Each signal
-  shows its status (sent, executed, failed, rejected, not delivered) and the
+  shows its status (sent, executed, failed, rejected, blocked, repeated, not
+  delivered) and the
   EA's result or error code, e.g. `10031 - no connection` or
   `10045 - FIFO close rule`.
 - **Download CSV**: a zip with `trades.csv` and `signals.csv` for the

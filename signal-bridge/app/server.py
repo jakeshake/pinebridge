@@ -76,6 +76,9 @@ store = _open_store()
 from .guard import for_store  # noqa: E402
 
 guard = for_store(store) if store is not None else None
+from .limits import for_store as limits_for_store  # noqa: E402
+
+limits = limits_for_store(store)
 from .shadow import Shadow  # noqa: E402
 
 shadow = Shadow(store)
@@ -125,10 +128,22 @@ def _secret_ok(parsed_data):
     return hmac.compare_digest(supplied.encode(), config.WEBHOOK_SECRET.encode())
 
 
+def _mt5_away():
+    """Why an entry must not be sent now, or "" when MT5 is there. An order that
+    waits for MT5 would fill late, at a price the strategy never saw."""
+    if zmq_client.ea_attached() is False:
+        return "MT5 isn't connected"
+    silent = reports.silent_for(zmq_client.attached_at)
+    return f"MT5 has sent no report for {silent:.0f} s" if silent else ""
+
+
 def _dispatch(signal_id, parsed, ea_signal):
-    """Risk guard, record, send to MT5. Returns (sent, latency_ms, note);
-    sent is None when the guard blocked it."""
-    send_it, checked, note = guard.check(ea_signal) if guard else (True, ea_signal, "")
+    """Limits, risk guard, record, send to MT5. Returns (sent, latency_ms, note);
+    sent is None when a limit or the guard blocked it, False when MT5 wasn't there."""
+    send_it, note = limits.check(ea_signal)
+    checked = ea_signal
+    if send_it:
+        send_it, checked, note = guard.check(ea_signal) if guard else (True, ea_signal, "")
     if not send_it:
         logger.warning(f"BLOCKED - {note} (signal {signal_id})")
         _store_call("record_signal", signal_id, parsed, checked, "blocked", note)
@@ -138,8 +153,15 @@ def _dispatch(signal_id, parsed, ea_signal):
         ea_signal.update(checked)   # e.g. half size
     ea_signal["signal_id"] = signal_id
     _store_call("record_signal", signal_id, parsed, ea_signal, "received", note)
-    success, latency = zmq_client.send(ea_signal)
+    is_entry = ea_signal.get("action") in translate.ENTRY_ACTIONS
+    silent = is_entry and reports.silent_for(zmq_client.attached_at)
+    success, latency = (False, 0) if silent else zmq_client.send(ea_signal)
     _store_call("mark_sent", signal_id, success)
+    if is_entry and not success:
+        note = f"{_mt5_away() or 'MT5 did not take it'}; entry dropped so it can't fill late"
+        logger.warning(f"NOT SENT - {note} (signal {signal_id})")
+        _store_call("set_status", signal_id, "not delivered", note)
+        return False, 0, note
     shadow.submit(signal_id, parsed, ea_signal)  # observe only, background
     logger.info(f"{'OK' if success else 'BUFFERED'} - ZMQ latency: {latency:.3f}ms (signal {signal_id})")
     return success, latency, note
@@ -164,6 +186,7 @@ def health_check():
             "status": "healthy",
             "zmq_address": zmq_client.ADDRESS,
             "zmq_connected": zmq_client.is_connected(),
+            "ea_attached": zmq_client.ea_attached(),
             "ea_last_report_seconds_ago": round(time.time() - last, 1) if last else None,
             "broker_connected": ea.get("connected") if ea else None,
             "algo_trading_allowed": (ea.get("terminal_trade_allowed") and ea.get("ea_trade_allowed"))
@@ -239,11 +262,20 @@ def webhook():
             logger.info(f"NOT SENT - {note} (signal {signal_id})")
             _store_call("record_signal", signal_id, _without_secret(parsed_data), ea_signal, "covered", note)
             return jsonify({"status": "covered", "message": note, "signal": ea_signal})
+    claimed, note = limits.claim(parsed_data, ea_signal)
+    if note:
+        logger.warning(f"NOT SENT - {note} (signal {signal_id})")
+        _store_call("record_signal", signal_id, _without_secret(parsed_data), ea_signal, "repeated", note)
+        return jsonify({"status": "repeated", "message": note, "signal": ea_signal})
     timed.cancel_for(ea_signal)
 
     success, latency, guard_note = _dispatch(signal_id, _without_secret(parsed_data), ea_signal)
+    if not success:
+        limits.release(claimed)
     if success is None:
         return jsonify({"status": "blocked", "message": guard_note, "signal": ea_signal})
+    if not success and ea_signal["action"] in translate.ENTRY_ACTIONS:
+        return jsonify({"status": "not delivered", "message": guard_note, "signal": ea_signal})
     logger.info("=" * 60)
 
     return jsonify(
