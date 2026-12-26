@@ -4,6 +4,26 @@
 
 - Shadow scoring: set `SHADOW_URL` and each entry alert is also sent to an outside model, whose score is stored and never changes the trade. New read-only `/api/feed` for a model container. See [docs/shadow-scoring.md](docs/shadow-scoring.md).
 
+### Order safety
+
+- **An entry no longer fills late.** While MT5 was closed or restarting, ZeroMQ
+  kept entry orders and delivered them when it came back, minutes or hours
+  later. The bridge now sees whether the EA is attached and drops an entry when
+  it isn't, or when MT5 has stopped reporting. It shows as **not delivered** with
+  the reason. Exits still wait for MT5, as before. A timed entry still falls
+  back to the normal alert.
+- **A repeated alert trades once.** TradingView resends an alert up to three
+  times when it gets a server error, even if the first one got through. The same
+  text within 30 seconds is now shown as **repeated** and not sent. Covers
+  entries and partial closes. **On by default**; set it to 0 to turn it off, for
+  example if two charts send identical untagged alerts on purpose.
+- **Account limits**, a new dashboard panel: a button that stops all new
+  entries, a maximum size per entry and a daily loss limit. The last two are off
+  until you set them. They work whether or not the risk guard is on. See
+  [docs/risk-guard.md](docs/risk-guard.md#account-limits).
+- `/health` has a new `ea_attached` field.
+- No EA update needed.
+
 ### Timed entries
 
 - **An entry can be announced early and sent at an exact second:** add

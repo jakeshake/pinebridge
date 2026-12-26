@@ -79,6 +79,14 @@ The TradingView alert must be set to **Order fills and alert() function
 calls**, with the secret in the webhook URL. **Update the bridge first:** an
 older bridge ignores `execute_at` and would trade the early alert at once.
 
+## Repeated alerts
+
+The same alert, word for word, within 30 seconds is sent to MT5 once and then
+shown as **repeated**. TradingView resends an alert when it gets a server error,
+even if the first one got through. If two strategies can send the same text at
+the same moment, give each its own `strategy=` tag. The time is set under
+*Account limits* on the dashboard.
+
 ## Exits
 
 `signal=closelong` / `closeshort` / `close` / `closealllong` / `closeallshort`

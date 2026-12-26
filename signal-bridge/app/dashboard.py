@@ -155,6 +155,23 @@ def create_app(store, password=None):
         except (ValueError, TypeError) as exc:
             return jsonify({"error": str(exc)}), 400
 
+    from .limits import for_store as limits_for_store
+    limits = limits_for_store(store)
+
+    @app.route("/api/limits", methods=["GET", "POST"])
+    def limits_api():
+        if request.method == "GET":
+            return jsonify(limits.status())
+        origin = request.headers.get("Origin")
+        if origin and urlparse(origin).netloc != request.host:
+            return jsonify({"error": "cross-origin request refused"}), 403
+        if not request.is_json:
+            return jsonify({"error": "send JSON"}), 415
+        try:
+            return jsonify(limits.update(request.get_json(silent=True) or {}))
+        except (ValueError, TypeError, AttributeError) as exc:
+            return jsonify({"error": str(exc)}), 400
+
     @app.route("/api/feed")
     def feed():
         """Read-only JSON for a model container: closed trades (with the shadow

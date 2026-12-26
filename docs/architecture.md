@@ -33,7 +33,8 @@ Real order placed on your MT5 broker account
 - **ZeroMQ PUSH/PULL, not HTTP, between pinebridge-bridge and MT5**: MT5 binds
   and listens; pinebridge-bridge connects to it. MT5 (or the whole Windows VM)
   can restart without pinebridge-bridge needing to reconnect logic beyond normal
-  ZMQ reconnection, and delivery is ~1-5ms on a local network.
+  ZMQ reconnection, and delivery is ~1-5ms on a local network. Exits sent while
+  MT5 is away wait for it; entries are dropped, because they would fill late.
 - **pinebridge-bridge is generic**: it only understands a small, documented
   alert schema (see `tradingview-alert-format.md`). Any TradingView strategy
   that emits that schema works, not just one specific Pine script.

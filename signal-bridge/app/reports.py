@@ -15,6 +15,7 @@ import json
 import logging
 import threading
 import time
+from collections import deque
 
 import zmq
 
@@ -22,10 +23,23 @@ logger = logging.getLogger(__name__)
 
 # Seen by /health: when the EA last reported anything.
 last_report_at = None
+SILENT_AFTER = 120.0            # seconds without a report before MT5 counts as silent
+_last_heartbeat = None
+_gaps = deque(maxlen=5)         # recent times between heartbeats (the EA's HeartbeatSec)
+
+
+def silent_for(attached_at=None):
+    """Seconds since the last report when MT5 used to report and has stopped
+    (terminal frozen, VM paused), else None. An EA that hasn't reported since it
+    attached is not judged: reports may be switched off."""
+    if last_report_at is None or (attached_at is not None and last_report_at < attached_at):
+        return None
+    age = time.time() - last_report_at
+    return age if age > max(SILENT_AFTER, 3 * min(_gaps, default=0.0)) else None
 
 
 def handle(store, message):
-    global last_report_at
+    global last_report_at, _last_heartbeat
     try:
         report = json.loads(message)
     except ValueError:
@@ -42,6 +56,9 @@ def handle(store, message):
     elif kind == "deal":
         store.add_deal(report)
     elif kind == "account":
+        if _last_heartbeat is not None:
+            _gaps.append(last_report_at - _last_heartbeat)
+        _last_heartbeat = last_report_at
         store.add_account(report)
     else:
         logger.warning(f"Unknown EA report type: {kind!r}")

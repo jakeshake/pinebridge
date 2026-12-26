@@ -61,6 +61,11 @@ a strategy on its own (nothing is deleted), filter by pair or strategy, and
 download the trades and signal log as CSV.
 [More about the dashboard](docs/dashboard.md).
 
+**Account limits**: one button that stops all new entries, a maximum order
+size and a daily loss limit. An alert that TradingView sends twice trades once,
+and an entry sent while MT5 is down is dropped instead of filling late.
+[More about the limits](docs/risk-guard.md#account-limits).
+
 **Optional risk guard**, on the same page and off until you switch it on:
 per-strategy drawdown limits in R that flag a strategy for review and then
 pause its new entries, an optional cap on same-direction exposure to one

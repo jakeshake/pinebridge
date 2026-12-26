@@ -89,7 +89,7 @@ def _round_offset(seconds):
 
 ENTRY_ACTIONS = {"BUY", "SELL"}
 # Entries that were never meant to reach MT5 (see timed.py): not misses.
-NEVER_SENT = {"held", "covered", "missed", "cancelled"}
+NEVER_SENT = {"held", "covered", "missed", "cancelled", "repeated"}
 DEFAULT_MAGIC = 777777       # the EA's MagicNumber input default
 OUT_ENTRIES = ("out", "out_by")
 CLOSED_TRADES_SHOWN = 500    # the page; exports have every trade
